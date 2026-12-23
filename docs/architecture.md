@@ -35,11 +35,12 @@ images from an **Immich** library, with a modern web UI. Containerized; runs on 
 - **No writes to Immich, ever.** Slyde never creates, updates, or deletes anything in the
   Immich library — it is a read-only consumer.
 
-**Read-only contract (Immich).** `ImmichClient` issues only HTTP GET (everything routes through
-`_get`); there are deliberately no create/update/delete methods. Photos flow one direction only —
+**Read-only contract (Immich).** `ImmichClient` issues only HTTP GET, plus one
+POST to `/api/search/metadata`: a read that Immich only offers as a POST, and the only way to list an
+album's photos on Immich 3 (#84). There are deliberately no create/update/delete methods. Photos flow one direction only —
 Immich → frame — and nothing on the frame can propagate back. This is enforced by
 `tests/test_immich.py::test_immich_client_is_read_only`, which exercises every public method and
-asserts no non-GET verb is ever issued. Operators are encouraged to use a **read-scoped Immich API
+asserts nothing but GETs and that one search is ever issued. Operators are encouraged to use a **read-scoped Immich API
 key**; the integration never needs write access.
 
 ## 2. Components (monorepo)

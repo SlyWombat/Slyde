@@ -9,7 +9,7 @@ from slyde_backend.scheduler import SyncScheduler
 
 
 class _FakeSync:
-    async def run_due_subscriptions(self) -> dict[str, int]:
+    async def run_due(self) -> dict[str, int]:
         return {"subscriptions": 0, "added": 0, "removed": 0, "failed": 0}
 
 
@@ -60,3 +60,35 @@ def test_delivery_loop_drains_on_its_own_cadence() -> None:
         return spy.drains
 
     assert asyncio.run(run()) >= 1
+
+
+def test_album_cycle_does_not_wait_for_a_long_delivery() -> None:
+    """#85: a first sync can take an hour; album mirroring (and its health KPI) must not stall."""
+
+    class _Busy:
+        def __init__(self) -> None:
+            self.lock = asyncio.Lock()
+
+        async def drain(self, *, now: object) -> dict[str, int]:
+            async with self.lock:
+                await asyncio.sleep(3600)
+            return {}
+
+        async def reconcile(self, *, now: object) -> dict[str, int]:
+            async with self.lock:
+                return {}
+
+    async def run() -> None:
+        sched = SyncScheduler(_FakeSync(), 15, _Busy(), delivery_interval_seconds=1)  # type: ignore[arg-type]
+        sched._delivery_interval = 0.001  # type: ignore[assignment]  # start draining first
+        sched._interval = 0.05  # type: ignore[assignment]
+        sched.start()
+        try:
+            await asyncio.sleep(0.5)
+            status = sched.status()
+            assert status.last_run_iso is not None, "the album cycle never completed"
+            assert status.last_ok
+        finally:
+            await sched.stop()
+
+    asyncio.run(run())

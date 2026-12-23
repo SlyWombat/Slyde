@@ -76,7 +76,10 @@ class SyncScheduler:
             await asyncio.sleep(self._interval)
             try:
                 summary = await self._folder_sync.run_due()
-                delivered = await self._run_delivery()
+                # With its own loop running, delivery is that loop's job. Joining in here would wait
+                # on its lock for a whole transfer (~40 s a photo on a Memento), stalling every
+                # album and reading as a dead sync to the health check (#85).
+                delivered = "on its own loop" if self._delivery_task else await self._run_delivery()
                 self._last_ok = True
                 self._last_message = (
                     f"{summary['subscriptions']} folders: +{summary['added']} added, "
@@ -112,7 +115,7 @@ class SyncScheduler:
                 _log.exception("current-image preview refresh failed")
 
     async def _run_delivery(self) -> dict[str, int]:
-        """One delivery batch alongside album re-mirroring; the loop does the full drain."""
+        """One delivery batch as part of the album cycle, for when the delivery loop is off."""
         if self._delivery is None:
             return {}
         return await self._delivery.reconcile(now=datetime.now(UTC))
